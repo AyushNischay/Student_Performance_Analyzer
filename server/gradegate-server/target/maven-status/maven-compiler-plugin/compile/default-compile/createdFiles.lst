@@ -1,0 +1,11 @@
+com\gradegate\model\UserDto.class
+com\gradegate\dao\TeacherDao.class
+com\gradegate\model\LoginDto.class
+com\gradegate\controller\StudentController.class
+com\gradegate\model\Student.class
+com\gradegate\GradegateServerApplication.class
+com\gradegate\config\CorsConfig.class
+com\gradegate\controller\TeacherController.class
+com\gradegate\dao\StudentDao.class
+com\gradegate\controller\AuthController.class
+com\gradegate\model\Teacher.class
