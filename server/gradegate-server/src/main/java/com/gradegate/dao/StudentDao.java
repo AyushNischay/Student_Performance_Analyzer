@@ -40,7 +40,7 @@ public class StudentDao {
   }
 
   public int insert(Student s) {
-    return jdbc.update("""
+    int rows = jdbc.update("""
       INSERT INTO students (id,name,email,phone,dob,blood_group,address,class,roll_number,section,admission_date,parent_name,parent_contact,status,attendance,average_marks,rank_no,cgpa)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     """,
@@ -48,10 +48,17 @@ public class StudentDao {
       s.getBloodGroup(), s.getAddress(), s.getClazz(), s.getRollNumber(), s.getSection(),
       java.sql.Date.valueOf(s.getAdmissionDate()), s.getParentName(), s.getParentContact(), s.getStatus(),
       s.getAttendance(), s.getAverageMarks(), s.getRank(), s.getCgpa());
+    // Upsert corresponding user record for authentication
+    jdbc.update("""
+      INSERT INTO users (id,email,password_hash,role,name)
+      VALUES (?,?,?,?,?)
+      ON DUPLICATE KEY UPDATE email=VALUES(email), role=VALUES(role), name=VALUES(name)
+    """, s.getId(), s.getEmail(), "", "student", s.getName());
+    return rows;
   }
 
   public int update(Student s) {
-    return jdbc.update("""
+    int rows = jdbc.update("""
       UPDATE students SET name=?, email=?, phone=?, dob=?, blood_group=?, address=?, class=?, roll_number=?, section=?, admission_date=?, parent_name=?, parent_contact=?, status=?, attendance=?, average_marks=?, rank_no=?, cgpa=?
       WHERE id=?
     """,
@@ -59,6 +66,13 @@ public class StudentDao {
       s.getBloodGroup(), s.getAddress(), s.getClazz(), s.getRollNumber(), s.getSection(),
       java.sql.Date.valueOf(s.getAdmissionDate()), s.getParentName(), s.getParentContact(), s.getStatus(),
       s.getAttendance(), s.getAverageMarks(), s.getRank(), s.getCgpa(), s.getId());
+    // Upsert corresponding user record for authentication
+    jdbc.update("""
+      INSERT INTO users (id,email,password_hash,role,name)
+      VALUES (?,?,?,?,?)
+      ON DUPLICATE KEY UPDATE email=VALUES(email), role=VALUES(role), name=VALUES(name)
+    """, s.getId(), s.getEmail(), "", "student", s.getName());
+    return rows;
   }
 
   public int delete(String id) {

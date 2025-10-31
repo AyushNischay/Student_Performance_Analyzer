@@ -11,7 +11,7 @@ public class TeacherDao {
   @Autowired JdbcTemplate jdbc;
 
   public List<Teacher> findAll() {
-    var teachers = jdbc.query("SELECT * FROM teachers", (rs, i) -> {
+    List<Teacher> teachers = jdbc.query("SELECT * FROM teachers", (rs, i) -> {
       Teacher t = new Teacher();
       t.setId(rs.getString("id"));
       t.setName(rs.getString("name"));
@@ -20,7 +20,7 @@ public class TeacherDao {
       t.setStatus(rs.getString("status"));
       return t;
     });
-    for (var t : teachers) {
+    for (Teacher t : teachers) {
       t.setSubjects(jdbc.query("SELECT subject FROM teacher_subjects WHERE teacher_id=?", (rs, i) -> rs.getString(1), t.getId()));
       t.setAssignments(jdbc.query("SELECT code FROM teacher_assignments WHERE teacher_id=?", (rs, i) -> rs.getString(1), t.getId()));
     }
@@ -38,6 +38,12 @@ public class TeacherDao {
       t.getAssignments().forEach(a ->
         jdbc.update("INSERT INTO teacher_assignments (teacher_id, code) VALUES (?,?)", t.getId(), a));
     }
+    // Upsert user account for authentication
+    jdbc.update(
+      "INSERT INTO users (id,email,password_hash,role,name) " +
+      "VALUES (?,?,?,?,?) " +
+      "ON DUPLICATE KEY UPDATE email=VALUES(email),role=VALUES(role), name=VALUES(name)",
+      t.getId(), t.getEmail(), "", "teacher", t.getName());
     return rows;
   }
 
@@ -54,6 +60,12 @@ public class TeacherDao {
       t.getAssignments().forEach(a ->
         jdbc.update("INSERT INTO teacher_assignments (teacher_id, code) VALUES (?,?)", t.getId(), a));
     }
+    // Upsert user account for authentication
+    jdbc.update(
+      "INSERT INTO users (id,email,password_hash,role,name) " +
+      "VALUES (?,?,?,?,?) " +
+      "ON DUPLICATE KEY UPDATE email=VALUES(email), role=VALUES(role), name=VALUES(name)",
+      t.getId(), t.getEmail(), null, "teacher", t.getName());
     return rows;
   }
 

@@ -1,4 +1,8 @@
+com\gradegate\dao\UserDao.class
+com\gradegate\model\SignupDto.class
+com\gradegate\config\StartupPasswordSeeder.class
 com\gradegate\model\UserDto.class
+com\gradegate\model\User.class
 com\gradegate\dao\TeacherDao.class
 com\gradegate\model\LoginDto.class
 com\gradegate\controller\StudentController.class

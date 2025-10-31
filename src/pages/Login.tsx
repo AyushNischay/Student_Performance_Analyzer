@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -90,6 +90,9 @@ export default function Login() {
             <Button type="submit" className="w-full gradient-primary" disabled={isLoading}>
               {isLoading ? 'Signing in...' : 'Sign In'}
             </Button>
+            <p className="text-sm text-muted-foreground text-center">
+              Don’t have an account? <Link to="/signup" className="underline">Create one</Link>
+            </p>
           </form>
           <div className="mt-6 p-4 bg-muted rounded-lg text-sm">
             <p className="font-medium mb-2">Demo Accounts:</p>

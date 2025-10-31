@@ -49,6 +49,12 @@
       <scope>provided</scope>
       <optional>true</optional>
     </dependency>
+
+    <!-- For password hashing (BCrypt) without ennabling full Spring Security stack -->
+    <dependency>
+      <groupId>org.springframework.security</groupId>
+      <artifactId>spring-security-crypto</artifactId>
+    </dependency>
   </dependencies>
 
   <build>
