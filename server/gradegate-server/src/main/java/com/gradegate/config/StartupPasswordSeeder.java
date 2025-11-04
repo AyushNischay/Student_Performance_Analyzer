@@ -15,6 +15,6 @@ public class StartupPasswordSeeder implements ApplicationRunner {
   public void run(ApplicationArguments args) throws Exception {
     String salt = BCrypt.gensalt(10);
     String hash = BCrypt.hashpw("pass", salt);
-    jdbc.update("UPDATE users SET password_hash=?", hash);
+    jdbc.update("UPDATE users SET password_hash=? WHERE password_hash IS NULL OR password_hash=''", hash);
   }
 }

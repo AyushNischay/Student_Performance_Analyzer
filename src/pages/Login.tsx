@@ -14,28 +14,69 @@ export default function Login() {
   const [isLoading, setIsLoading] = useState(false);
   const { login, isAuthenticated, user } = useAuth();
   const navigate = useNavigate();
+  const base = (import.meta as any).env?.VITE_API_URL ?? '/api';
+  const [redirected, setRedirected] = useState(false);
 
   useEffect(() => {
-    if (isAuthenticated && user) {
-      const dashboardRoutes = {
-        student: '/student/dashboard',
-        teacher: '/teacher/dashboard',
-        admin: '/admin/'
-      };
-      navigate(dashboardRoutes[user.role], { replace: true });
-    }
-  }, [isAuthenticated, user, navigate]);
+    if (!isAuthenticated || !user || redirected) return;
+    // Default navigation for already-authenticated users hitting login page
+    const dashboardRoutes: any = {
+      student: '/student/dashboard',
+      teacher: '/teacher/dashboard',
+      admin: '/admin'
+    };
+    navigate(dashboardRoutes[user.role], { replace: true });
+  }, [isAuthenticated, user, navigate, redirected]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
 
-    const success = await login(email, password);
-    
-    if (success) {
-      toast.success('Login successful!');
-    } else {
+    const loggedIn = await login(email, password);
+    if (!loggedIn) {
       toast.error('Invalid credentials. Try: student@test.com / password');
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      // decide route based on role and profile presence
+      if (loggedIn.role === 'student') {
+        const res = await fetch(`${base}/students/by-email?email=${encodeURIComponent(loggedIn.email)}`);
+        if (res.status === 404) {
+          navigate('/student/complete-profile', { replace: true });
+          setRedirected(true);
+          toast.success('Login successful! Please complete your profile.');
+          setIsLoading(false);
+          return;
+        }
+      } else if (loggedIn.role === 'teacher') {
+        const res2 = await fetch(`${base}/teachers/by-email?email=${encodeURIComponent(loggedIn.email)}`);
+        if (res2.status === 404) {
+          navigate('/teacher/complete-profile', { replace: true });
+          setRedirected(true);
+          toast.success('Login successful! Please complete your profile.');
+          setIsLoading(false);
+          return;
+        }
+      }
+      toast.success('Login successful!');
+      const dashboardRoutes: any = {
+        student: '/student/dashboard',
+        teacher: '/teacher/dashboard',
+        admin: '/admin'
+      };
+      navigate(dashboardRoutes[loggedIn.role], { replace: true });
+      setRedirected(true);
+    } catch {
+      toast.success('Login successful!');
+      const dashboardRoutes: any = {
+        student: '/student/dashboard',
+        teacher: '/teacher/dashboard',
+        admin: '/admin'
+      };
+      navigate(dashboardRoutes[loggedIn.role], { replace: true });
+      setRedirected(true);
     }
     
     setIsLoading(false);

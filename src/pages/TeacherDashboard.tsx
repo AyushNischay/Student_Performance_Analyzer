@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import {
   Select,
   SelectContent,
@@ -12,16 +14,88 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { GraduationCap, LogOut, Search, Users, TrendingUp, Award } from 'lucide-react';
-import { mockStudents, mockSubjects } from '@/data/mockData';
+import { GraduationCap, LogOut, Search, Users, TrendingUp, Award, Calendar } from 'lucide-react';
+import { mockSubjects, type Student } from '@/data/mockData';
+import { toast } from 'sonner';
 
 export default function TeacherDashboard() {
   const { logout, user } = useAuth();
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedStudent, setSelectedStudent] = useState(mockStudents[0].id);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [selectedStudent, setSelectedStudent] = useState<string>('');
+  const [pwOpen, setPwOpen] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const base = (import.meta as any).env?.VITE_API_URL ?? '/api';
+  const email = user?.email || '';
+  const [subjects, setSubjects] = useState<string[]>([]);
+  const [subject, setSubject] = useState<string>('');
+  const [summary, setSummary] = useState<Record<string, { present: number; total: number }>>({});
 
-  const student = mockStudents.find((s) => s.id === selectedStudent);
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const res = await fetch(`${base}/students`);
+        if (res.ok) {
+          const data: Student[] = await res.json();
+          setStudents(data);
+          // Initialize selected student if not set
+          if (!selectedStudent && data.length > 0) {
+            setSelectedStudent(data[0].id);
+          }
+        }
+      } catch {}
+    };
+    load();
+  }, [base]);
+
+  // Load teacher subjects for subject-wise attendance
+  useEffect(() => {
+    (async () => {
+      if (!email) return;
+      try {
+        const res = await fetch(`${base}/teachers/by-email?email=${encodeURIComponent(email)}`);
+        if (res.ok) {
+          const t = await res.json();
+          const subs: string[] = Array.isArray(t.subjects) ? t.subjects : [];
+          setSubjects(subs);
+          if (!subject && subs.length > 0) setSubject(subs[0]);
+        }
+      } catch {}
+    })();
+  }, [email, base]);
+
+  // Load per-student subject summary when selection changes
+  useEffect(() => {
+    (async () => {
+      if (!selectedStudent) return;
+      try {
+        const res = await fetch(`${base}/attendance/summary/student/${encodeURIComponent(selectedStudent)}`, {
+          headers: { 'X-Email': email }
+        });
+        if (res.ok) {
+          const rows: Array<{ subject: string; present: number; total: number }> = await res.json();
+          const map: Record<string, { present: number; total: number }> = {};
+          rows.forEach(r => { map[r.subject] = { present: Number(r.present), total: Number(r.total) }; });
+          setSummary(map);
+          if (!subject && subjects.length > 0) setSubject(subjects[0]);
+        }
+      } catch {}
+    })();
+  }, [selectedStudent, base, email, subjects.length]);
+
+  const filtered = students.filter((s) => {
+    const q = searchQuery.toLowerCase();
+    return (
+      s.name.toLowerCase().includes(q) ||
+      s.id.toLowerCase().includes(q) ||
+      s.rollNumber.toLowerCase().includes(q)
+    );
+  });
+
+  const student = students.find((s) => s.id === selectedStudent);
 
   return (
     <div className="min-h-screen bg-background">
@@ -37,10 +111,66 @@ export default function TeacherDashboard() {
               <p className="text-sm text-muted-foreground">Welcome, {user?.name}!</p>
             </div>
           </div>
-          <Button onClick={logout} variant="outline" size="sm">
-            <LogOut className="w-4 h-4 mr-2" />
-            Logout
-          </Button>
+          <div className="flex items-center gap-2">
+            <Dialog open={pwOpen} onOpenChange={setPwOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="sm">Change Password</Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-md">
+                <DialogHeader>
+                  <DialogTitle>Change Password</DialogTitle>
+                  <DialogDescription>Set a new password for your account.</DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="t-new-pass">New Password</Label>
+                    <Input id="t-new-pass" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="t-confirm-pass">Confirm Password</Label>
+                    <Input id="t-confirm-pass" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+                  </div>
+                  <Button
+                    className="w-full gradient-primary"
+                    disabled={submitting}
+                    onClick={async () => {
+                      if (!newPassword || newPassword !== confirmPassword) {
+                        toast.error('Passwords do not match');
+                        return;
+                      }
+                      try {
+                        setSubmitting(true);
+                        const res = await fetch(`${base}/auth/set-password`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ email: user?.email, password: newPassword })
+                        });
+                        if (res.ok) {
+                          toast.success('Password updated successfully');
+                          setPwOpen(false);
+                          setNewPassword('');
+                          setConfirmPassword('');
+                        } else {
+                          const msg = await res.text();
+                          toast.error(msg || 'Failed to update password');
+                        }
+                      } catch {
+                        toast.error('Failed to update password');
+                      } finally {
+                        setSubmitting(false);
+                      }
+                    }}
+                  >
+                    Save Password
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+            <Button onClick={logout} variant="outline" size="sm">
+              <LogOut className="w-4 h-4 mr-2" />
+              Logout
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -65,7 +195,7 @@ export default function TeacherDashboard() {
                 <SelectValue placeholder="Select a student" />
               </SelectTrigger>
               <SelectContent>
-                {mockStudents.map((s) => (
+                {filtered.map((s) => (
                   <SelectItem key={s.id} value={s.id}>
                     {s.name} - {s.rollNumber}
                   </SelectItem>
@@ -82,13 +212,35 @@ export default function TeacherDashboard() {
               <Card className="hover-lift">
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                   <CardTitle className="text-sm font-medium text-muted-foreground">
-                    Attendance
+                    Attendance {subject ? `• ${subject}` : ''}
                   </CardTitle>
                   <Users className="w-5 h-5 text-primary" />
                 </CardHeader>
                 <CardContent>
-                  <div className="text-3xl font-bold">{student.attendance}%</div>
-                  <Progress value={student.attendance} className="mt-2" />
+                  {(() => {
+                    const s = subject && summary[subject];
+                    const percent = s && s.total > 0 ? Math.round((s.present * 100) / s.total) : student.attendance;
+                    return (
+                      <>
+                        <div className="text-3xl font-bold">{percent}%</div>
+                        <Progress value={percent} className="mt-2" />
+                      </>
+                    );
+                  })()}
+                  {subjects.length > 0 && (
+                    <div className="mt-3">
+                      <Select value={subject} onValueChange={setSubject}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select subject" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {subjects.map((sub) => (
+                            <SelectItem key={sub} value={sub}>{sub}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
 
@@ -162,6 +314,22 @@ export default function TeacherDashboard() {
                     Admin: Manage Students
                   </Button>
                   <Button
+                    onClick={() => navigate('/teacher/attendance')}
+                    variant="outline"
+                    size="lg"
+                  >
+                    <Calendar className="w-5 h-5 mr-2" />
+                    Mark Attendance
+                  </Button>
+                  <Button
+                    onClick={() => navigate('/teacher/marks')}
+                    variant="outline"
+                    size="lg"
+                  >
+                    <TrendingUp className="w-5 h-5 mr-2" />
+                    Enter Marks
+                  </Button>
+                  <Button
                     onClick={() => navigate('/admin/teachers')}
                     variant="outline"
                     size="lg"
@@ -171,14 +339,32 @@ export default function TeacherDashboard() {
                   </Button>
                 </>
               ) : (
-                <Button
-                  onClick={() => navigate('/teacher/students')}
-                  className="gradient-primary"
-                  size="lg"
-                >
-                  <Users className="w-5 h-5 mr-2" />
-                  Manage All Students
-                </Button>
+                <>
+                  <Button
+                    onClick={() => navigate('/teacher/attendance')}
+                    className="gradient-primary"
+                    size="lg"
+                  >
+                    <Calendar className="w-5 h-5 mr-2" />
+                    Mark Attendance
+                  </Button>
+                  <Button
+                    onClick={() => navigate('/teacher/marks')}
+                    variant="outline"
+                    size="lg"
+                  >
+                    <TrendingUp className="w-5 h-5 mr-2" />
+                    Enter Marks
+                  </Button>
+                  <Button
+                    onClick={() => navigate('/teacher/students')}
+                    variant="outline"
+                    size="lg"
+                  >
+                    <Users className="w-5 h-5 mr-2" />
+                    Manage Students
+                  </Button>
+                </>
               )}
             </div>
           </>

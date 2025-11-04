@@ -16,6 +16,7 @@ export default function Signup() {
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
   const { login } = useAuth();
+  const base = (import.meta as any).env?.VITE_API_URL ?? '/api';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,7 +26,6 @@ export default function Signup() {
     }
     setIsLoading(true);
     try {
-      const base = import.meta.env.VITE_API_URL ?? 'http://localhost:8081/api';
       const res = await fetch(`${base}/auth/signup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -40,7 +40,14 @@ export default function Signup() {
       toast.success('Account created. Signing you in...');
       const ok = await login(email, password);
       if (ok) {
-        // Redirect based on role via Login effect, or navigate fallback
+        // After login, ensure profile exists; if not, go to complete-profile flow
+        if (role === 'student') {
+          const r = await fetch(`${base}/students/by-email?email=${encodeURIComponent(email)}`);
+          if (r.status === 404) { navigate('/student/complete-profile', { replace: true }); return; }
+        } else if (role === 'teacher') {
+          const r2 = await fetch(`${base}/teachers/by-email?email=${encodeURIComponent(email)}`);
+          if (r2.status === 404) { navigate('/teacher/complete-profile', { replace: true }); return; }
+        }
         const dashboardRoutes: Record<string, string> = {
           student: '/student/dashboard',
           teacher: '/teacher/dashboard',

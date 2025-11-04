@@ -2,6 +2,7 @@ package com.gradegate.model;
 import lombok.Data;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import com.fasterxml.jackson.annotation.JsonProperty;
 @Data
 public class Student {
   private String id;
@@ -11,6 +12,7 @@ public class Student {
   private LocalDate dob;
   private String bloodGroup;
   private String address;
+  @JsonProperty("class")
   private String clazz; // maps "class"
   private String rollNumber;
   private String section;

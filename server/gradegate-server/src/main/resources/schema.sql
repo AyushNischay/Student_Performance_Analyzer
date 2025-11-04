@@ -51,3 +51,39 @@ CREATE TABLE IF NOT EXISTS users (
   role ENUM('student','teacher','admin') NOT NULL,
   name VARCHAR(100) NOT NULL
 );
+
+-- Attendance: date-wise and subject-wise per student
+CREATE TABLE IF NOT EXISTS attendance (
+  date DATE NOT NULL,
+  student_id VARCHAR(16) NOT NULL,
+  subject VARCHAR(80) NOT NULL,
+  status VARCHAR(10) NOT NULL,
+  class VARCHAR(10),
+  section VARCHAR(5),
+  PRIMARY KEY (date, student_id, subject),
+  INDEX idx_attendance_date (date),
+  FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
+);
+
+-- Exams metadata
+CREATE TABLE IF NOT EXISTS exams (
+  id VARCHAR(16) PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  date DATE NOT NULL,
+  term VARCHAR(40),
+  class VARCHAR(10) NOT NULL,
+  section VARCHAR(5),
+  max_marks INT NOT NULL,
+  weightage DECIMAL(5,2) DEFAULT NULL
+);
+
+-- Marks: per subject, per exam, per student
+CREATE TABLE IF NOT EXISTS marks (
+  exam_id VARCHAR(16) NOT NULL,
+  student_id VARCHAR(16) NOT NULL,
+  subject VARCHAR(80) NOT NULL,
+  marks_obtained DECIMAL(7,2) NOT NULL,
+  PRIMARY KEY (exam_id, student_id, subject),
+  FOREIGN KEY (exam_id) REFERENCES exams(id) ON DELETE CASCADE,
+  FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
+);

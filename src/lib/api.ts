@@ -1,5 +1,5 @@
 export async function api<T = any>(path: string, init?: RequestInit): Promise<T> {
-  const base = import.meta.env.VITE_API_URL ?? 'http://localhost:8081/api';
+  const base = import.meta.env.VITE_API_URL ?? '/api';
   const res = await fetch(`${base}${path}`, {
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',

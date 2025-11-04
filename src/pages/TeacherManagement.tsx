@@ -20,7 +20,7 @@ export default function TeacherManagement() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingTeacher, setEditingTeacher] = useState<Teacher | null>(null);
   const [formData, setFormData] = useState<Partial<Teacher>>({ subjects: [], assignments: [], status: 'active' });
-  const base = (import.meta as any).env?.VITE_API_URL ?? 'http://localhost:8081/api';
+  const base = (import.meta as any).env?.VITE_API_URL ?? '/api';
 
   useEffect(() => {
     const load = async () => {
@@ -53,22 +53,23 @@ export default function TeacherManagement() {
   };
 
   const handleAdd = async () => {
-    const newTeacher: Teacher = {
-      id: `T${String(teachers.length + 1).padStart(3, '0')}`,
-      name: formData.name || '',
-      email: formData.email || '',
-      phone: formData.phone || '',
-      subjects: (formData.subjects as string[]) || [],
-      assignments: (formData.assignments as string[]) || [],
-      status: (formData.status as 'active' | 'inactive') || 'active',
-    };
     try {
-      await fetch(`${base}/teachers`, {
+      const payload = {
+        name: formData.name || '',
+        email: formData.email || '',
+        phone: formData.phone || '',
+        subjects: (formData.subjects as string[]) || [],
+        assignments: (formData.assignments as string[]) || [],
+        status: (formData.status as 'active' | 'inactive') || 'active',
+      };
+      const res = await fetch(`${base}/teachers`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newTeacher)
+        body: JSON.stringify(payload)
       });
-      setTeachers([...teachers, newTeacher]);
+      if (!res.ok) throw new Error('Failed');
+      const created: Teacher = await res.json();
+      setTeachers([...teachers, created]);
       setIsAddDialogOpen(false);
       setFormData({});
       toast.success('Teacher added!');

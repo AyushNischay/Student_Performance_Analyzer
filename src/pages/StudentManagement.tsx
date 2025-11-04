@@ -46,7 +46,7 @@ export default function StudentManagement() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [formData, setFormData] = useState<Partial<Student>>({});
-  const base = (import.meta as any).env?.VITE_API_URL ?? 'http://localhost:8081/api';
+  const base = (import.meta as any).env?.VITE_API_URL ?? '/api';
 
   useEffect(() => {
     const load = async () => {
@@ -76,22 +76,15 @@ export default function StudentManagement() {
   });
 
   const handleAddStudent = async () => {
-    const newStudent: Student = {
-      id: `STU${String(students.length + 1).padStart(3, '0')}`,
-      ...(formData as Omit<Student, 'id'>),
-      status: 'active',
-      attendance: 0,
-      averageMarks: 0,
-      rank: 0,
-      cgpa: 0
-    };
     try {
-      await fetch(`${base}/students`, {
+      const res = await fetch(`${base}/students`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newStudent)
+        body: JSON.stringify(formData)
       });
-      setStudents([...students, newStudent]);
+      if (!res.ok) throw new Error('Failed');
+      const created: Student = await res.json();
+      setStudents([...students, created]);
       setIsAddDialogOpen(false);
       setFormData({});
       toast.success('Student added successfully!');
@@ -250,7 +243,7 @@ export default function StudentManagement() {
                   ))}
                 </SelectContent>
               </Select>
-              {user?.role === 'admin' && (
+              {(user?.role === 'admin' || user?.role === 'teacher') && (
                 <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
                   <DialogTrigger asChild>
                     <Button className="gradient-primary">

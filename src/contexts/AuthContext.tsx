@@ -12,9 +12,10 @@ export interface User {
 
 interface AuthContextType {
   user: User | null;
-  login: (email: string, password: string) => Promise<boolean>;
+  login: (email: string, password: string) => Promise<User | null>;
   logout: () => void;
   isAuthenticated: boolean;
+  hydrated: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -29,6 +30,7 @@ export const useAuth = () => {
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [hydrated, setHydrated] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -36,24 +38,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (storedUser) {
       setUser(JSON.parse(storedUser));
     }
+    setHydrated(true);
   }, []);
 
-  const login = async (email: string, password: string): Promise<boolean> => {
+  const login = async (email: string, password: string): Promise<User | null> => {
     try {
-      const base = import.meta.env.VITE_API_URL ?? 'http://localhost:8081/api';
+      const base = import.meta.env.VITE_API_URL ?? '/api';
       const res = await fetch(`${base}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password })
       });
-      if (!res.ok) return false;
+      if (!res.ok) return null;
       const foundUser: User = await res.json();
       setUser(foundUser);
       localStorage.setItem('user', JSON.stringify(foundUser));
       localStorage.setItem('token', 'mock-jwt-token');
-      return true;
+      return foundUser;
     } catch {
-      return false;
+      return null;
     }
   };
 
@@ -65,7 +68,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={{ user, login, logout, isAuthenticated: !!user, hydrated }}>
       {children}
     </AuthContext.Provider>
   );

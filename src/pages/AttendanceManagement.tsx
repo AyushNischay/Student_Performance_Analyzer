@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -20,13 +20,14 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { GraduationCap, LogOut, Search, Save, Download } from 'lucide-react';
-import { mockStudents } from '@/data/mockData';
+import { type Student } from '@/data/mockData';
 import { toast } from 'sonner';
 
 type AttendanceStatus = 'present' | 'absent' | 'late';
 
 interface AttendanceRecord {
   studentId: string;
+  subject?: string;
   status: AttendanceStatus;
 }
 
@@ -34,12 +35,74 @@ export default function AttendanceManagement() {
   const { logout, user } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
   const [classFilter, setClassFilter] = useState<string>('all');
+  const [sectionFilter, setSectionFilter] = useState<string>('all');
+  const [subject, setSubject] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
-  const [attendance, setAttendance] = useState<AttendanceRecord[]>(
-    mockStudents.map((s) => ({ studentId: s.id, status: 'present' as AttendanceStatus }))
-  );
+  const [students, setStudents] = useState<Student[]>([]);
+  const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
+  const base = (import.meta as any).env?.VITE_API_URL ?? '/api';
+  const email = user?.email || '';
+  const [subjects, setSubjects] = useState<string[]>([]);
 
-  const filteredStudents = mockStudents.filter((student) => {
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const res = await fetch(`${base}/students`);
+        if (res.ok) {
+          const data: Student[] = await res.json();
+          setStudents(data);
+          setAttendance(data.map((s) => ({ studentId: s.id, subject, status: 'present' as AttendanceStatus })));
+        }
+      } catch {}
+    };
+    load();
+  }, [base]);
+
+  // Load teacher subjects for subject-wise attendance options
+  useEffect(() => {
+    (async () => {
+      if (!email) return;
+      try {
+        const res = await fetch(`${base}/teachers/by-email?email=${encodeURIComponent(email)}`);
+        if (res.ok) {
+          const t = await res.json();
+          const subs: string[] = Array.isArray(t.subjects) ? t.subjects : [];
+          setSubjects(subs);
+          if (!subject && subs.length > 0) setSubject(subs[0]);
+        }
+      } catch {}
+    })();
+  }, [email, base]);
+
+  // Prefill attendance from server when date/class/section changes
+  useEffect(() => {
+    if (!selectedDate) return;
+    const params = new URLSearchParams({ date: selectedDate });
+    if (subject) params.append('subject', subject);
+    if (classFilter !== 'all') params.append('class', classFilter);
+    if (sectionFilter !== 'all') params.append('section', sectionFilter);
+    (async () => {
+      try {
+        const res = await fetch(`${base}/attendance?${params.toString()}`, {
+          headers: { 'X-Email': email }
+        });
+        if (res.ok) {
+          const records: AttendanceRecord[] = await res.json();
+          const byId = new Map(records.map(r => [r.studentId, r.status] as const));
+          setAttendance(prev => {
+            const baseList = students.length > 0 ? students : [];
+            return baseList.map(s => ({
+              studentId: s.id,
+              subject,
+              status: (byId.get(s.id) as AttendanceStatus) || 'present'
+            }));
+          });
+        }
+      } catch {}
+    })();
+  }, [selectedDate, subject, classFilter, sectionFilter, students, base, email]);
+
+  const filteredStudents = students.filter((student) => {
     const matchesSearch =
       student.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       student.rollNumber.toLowerCase().includes(searchQuery.toLowerCase());
@@ -48,11 +111,15 @@ export default function AttendanceManagement() {
   });
 
   const updateAttendance = (studentId: string, status: AttendanceStatus) => {
-    setAttendance(
-      attendance.map((record) =>
-        record.studentId === studentId ? { ...record, status } : record
-      )
-    );
+    setAttendance((prev) => {
+      const idx = prev.findIndex((r) => r.studentId === studentId);
+      if (idx === -1) {
+        return [...prev, { studentId, subject, status }];
+      }
+      const next = [...prev];
+      next[idx] = { ...next[idx], subject, status };
+      return next;
+    });
   };
 
   const getStatusBadge = (status: AttendanceStatus) => {
@@ -64,12 +131,54 @@ export default function AttendanceManagement() {
     return variants[status];
   };
 
-  const handleSave = () => {
-    toast.success('Attendance saved successfully!');
+  const handleSave = async () => {
+    try {
+      const payload = {
+        date: selectedDate,
+        records: attendance.map(r => ({ ...r, subject }))
+      };
+      const res = await fetch(`${base}/attendance`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Email': email },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        toast.success('Attendance saved successfully!');
+      } else {
+        const msg = await res.text();
+        toast.error(msg || 'Failed to save attendance');
+      }
+    } catch {
+      toast.error('Failed to save attendance');
+    }
   };
 
   const handleExport = () => {
-    toast.success('Attendance exported successfully!');
+    const params = new URLSearchParams({ date: selectedDate });
+    if (subject) params.append('subject', subject);
+    if (classFilter !== 'all') params.append('class', classFilter);
+    if (sectionFilter !== 'all') params.append('section', sectionFilter);
+    const url = `${base}/attendance/export.csv?${params.toString()}`;
+    fetch(url, { headers: { 'X-Email': email }})
+      .then(async (res) => {
+        if (!res.ok) throw new Error(await res.text());
+        return res.text();
+      })
+      .then((csv) => {
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        const href = URL.createObjectURL(blob);
+        link.href = href;
+        link.download = `attendance-${selectedDate}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(href);
+        toast.success('Attendance exported successfully!');
+      })
+      .catch((e) => {
+        toast.error(typeof e === 'string' ? e : 'Failed to export');
+      });
   };
 
   const presentCount = attendance.filter((r) => r.status === 'present').length;
@@ -111,6 +220,16 @@ export default function AttendanceManagement() {
                   className="pl-10"
                 />
               </div>
+              <Select value={subject} onValueChange={setSubject}>
+                <SelectTrigger className="w-full md:w-48">
+                  <SelectValue placeholder="Subject" />
+                </SelectTrigger>
+                <SelectContent>
+                  {subjects.map((sub) => (
+                    <SelectItem key={sub} value={sub}>{sub}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Select value={classFilter} onValueChange={setClassFilter}>
                 <SelectTrigger className="w-full md:w-40">
                   <SelectValue placeholder="Class" />
@@ -119,6 +238,17 @@ export default function AttendanceManagement() {
                   <SelectItem value="all">All Classes</SelectItem>
                   <SelectItem value="11">Class 11</SelectItem>
                   <SelectItem value="12">Class 12</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={sectionFilter} onValueChange={setSectionFilter}>
+                <SelectTrigger className="w-full md:w-40">
+                  <SelectValue placeholder="Section" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Sections</SelectItem>
+                  {Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i)).map((sec) => (
+                    <SelectItem key={sec} value={sec}>Section {sec}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
               <Input
@@ -150,6 +280,7 @@ export default function AttendanceManagement() {
               <TableBody>
                 {filteredStudents.map((student) => {
                   const record = attendance.find((r) => r.studentId === student.id);
+                  const status: AttendanceStatus = (record?.status as AttendanceStatus) ?? 'present';
                   return (
                     <TableRow key={student.id}>
                       <TableCell className="font-medium">{student.rollNumber}</TableCell>
@@ -158,29 +289,29 @@ export default function AttendanceManagement() {
                         {student.class} - {student.section}
                       </TableCell>
                       <TableCell>
-                        <Badge className={getStatusBadge(record!.status)}>
-                          {record!.status.toUpperCase()}
+                        <Badge className={getStatusBadge(status)}>
+                          {status.toUpperCase()}
                         </Badge>
                       </TableCell>
                       <TableCell>
                         <div className="flex gap-2">
                           <Button
                             size="sm"
-                            variant={record!.status === 'present' ? 'default' : 'outline'}
+                            variant={status === 'present' ? 'default' : 'outline'}
                             onClick={() => updateAttendance(student.id, 'present')}
                           >
                             Present
                           </Button>
                           <Button
                             size="sm"
-                            variant={record!.status === 'absent' ? 'default' : 'outline'}
+                            variant={status === 'absent' ? 'default' : 'outline'}
                             onClick={() => updateAttendance(student.id, 'absent')}
                           >
                             Absent
                           </Button>
                           <Button
                             size="sm"
-                            variant={record!.status === 'late' ? 'default' : 'outline'}
+                            variant={status === 'late' ? 'default' : 'outline'}
                             onClick={() => updateAttendance(student.id, 'late')}
                           >
                             Late
